@@ -1,6 +1,6 @@
 {
   "name": "i18n-json-react",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Typed, feature-local JSON translations for React and React Native, with Vite, Webpack and Android/iOS Metro extraction.",
   "type": "module",
   "main": "./dist/cjs/index.js",

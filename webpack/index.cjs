@@ -37,7 +37,7 @@ class I18nCollectPlugin {
           for (const [language, dictionary] of perLanguage) {
             compilation.emitAsset(
               path.posix.join(outputDir, `${language}.json`),
-              new sources.RawSource(JSON.stringify(dictionary, null, compiler.options.mode === 'production' ? 0 : 2)),
+              new sources.RawSource(JSON.stringify(dictionary)),
             );
           }
         },

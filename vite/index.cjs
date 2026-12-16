@@ -86,7 +86,7 @@ function i18nJsonPlugin(options = {}) {
         this.emitFile({
           type: 'asset',
           fileName: path.posix.join(outputDir, `${language}.json`),
-          source: JSON.stringify(dictionary, null, config.isProduction ? 0 : 2),
+          source: JSON.stringify(dictionary),
         });
       }
     },
