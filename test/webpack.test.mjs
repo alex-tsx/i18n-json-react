@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -153,4 +153,24 @@ test('watch mode rebuilds when a dictionary changes or a new feature is added', 
     await new Promise((resolve, reject) => watcher.close(error => (error ? reject(error) : resolve())));
     await new Promise((resolve, reject) => compiler.close(error => (error ? reject(error) : resolve())));
   }
+});
+
+test('watch mode tracks feature directories, not the whole root', async () => {
+  const context = path.join(temporary, 'watched-directories');
+  await mkdir(path.join(context, 'feature'), { recursive: true });
+  await mkdir(path.join(context, 'unrelated'), { recursive: true });
+  await writeFile(path.join(context, 'index.js'), 'export default 1;');
+  await writeFile(path.join(context, 'feature', 'i18n.json'), JSON.stringify({ en: { title: 'Title' } }));
+  const compiler = webpack({
+    mode: 'development',
+    context,
+    entry: './index.js',
+    output: { path: path.join(context, 'output') },
+    plugins: [new I18nCollectPlugin()],
+  });
+  const stats = await new Promise((resolve, reject) =>
+    compiler.run((error, result) => (error ? reject(error) : resolve(result))),
+  );
+  assert.deepEqual([...stats.compilation.contextDependencies], [await realpath(path.join(context, 'feature'))]);
+  await new Promise((resolve, reject) => compiler.close(error => (error ? reject(error) : resolve())));
 });

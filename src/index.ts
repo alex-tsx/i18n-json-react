@@ -32,6 +32,7 @@ export const useI18nLanguage: DefaultI18n['useI18nLanguage'] = I18N.useI18nLangu
 export const LoaderForI18N: DefaultI18n['LoaderForI18N'] = I18N.LoaderForI18N;
 export const getCurrentLang: DefaultI18n['getCurrentLang'] = I18N.getCurrentLang;
 export const setCurrentLang: DefaultI18n['setCurrentLang'] = I18N.setCurrentLang;
+export const changeLanguage: DefaultI18n['changeLanguage'] = I18N.changeLanguage;
 export const resolveLanguage: DefaultI18n['resolveLanguage'] = I18N.resolveLanguage;
 export const subscribe: DefaultI18n['subscribe'] = I18N.subscribe;
 export const loadLanguage: DefaultI18n['loadLanguage'] = I18N.loadLanguage;

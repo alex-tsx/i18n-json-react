@@ -233,3 +233,85 @@ test('CommonJS core and React entry points work, and deprecated exports are abse
   assert.equal(typeof react.createI18n, 'function');
   assert.equal('createUseTypoHook' in react.createI18n(options), false);
 });
+
+/** A store whose language files are loaded by hand. */
+function createManualStore(storage = false) {
+  const requests = [];
+  const store = createI18nStore({
+    ...options,
+    storage,
+    loadDictionary: language =>
+      new Promise((resolve, reject) => {
+        requests.push({ language, resolve: () => resolve({ feature: { hello: `hello ${language}` } }), reject });
+      }),
+  });
+  return { store, requests, request: language => requests.findLast(item => item.language === language) };
+}
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('changeLanguage switches and saves the choice only once the language is loaded', async () => {
+  const values = new Map();
+  const { store, request } = createManualStore({
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  });
+  const getText = store.createTypoGetter({ __id: 'feature' });
+  const changed = store.changeLanguage('uk');
+  await flush();
+  assert.equal(store.getCurrentLang(), 'en');
+  assert.equal(values.size, 0);
+  request('en').resolve();
+  request('uk').resolve();
+  await changed;
+  assert.equal(store.getCurrentLang(), 'uk');
+  assert.equal(getText('hello'), 'hello uk');
+  assert.equal(values.get('i18n-language'), 'uk');
+});
+
+test('the last language choice wins, whichever file loads first', async () => {
+  const { store, request } = createManualStore();
+  const first = store.changeLanguage('uk');
+  const second = store.changeLanguage('pt-BR');
+  await flush();
+  request('en').resolve();
+  request('pt-BR').resolve();
+  await second;
+  request('uk').resolve();
+  await first;
+  assert.equal(store.getCurrentLang(), 'pt-BR');
+
+  const superseded = store.changeLanguage('zh-Hant');
+  store.setCurrentLang('en');
+  await flush();
+  request('zh-Hant').resolve();
+  await superseded;
+  assert.equal(store.getCurrentLang(), 'en');
+});
+
+test('a failed changeLanguage keeps the language, and the next call retries', async () => {
+  const { store, requests, request } = createManualStore();
+  const failure = new Error('offline');
+  const failed = store.changeLanguage('uk');
+  await flush();
+  request('en').resolve();
+  request('uk').reject(failure);
+  await assert.rejects(failed, error => error === failure);
+  assert.equal(store.getCurrentLang(), 'en');
+
+  const retried = store.changeLanguage('uk');
+  await flush();
+  request('uk').resolve();
+  await retried;
+  assert.equal(store.getCurrentLang(), 'uk');
+  assert.deepEqual(
+    requests.map(item => item.language),
+    ['en', 'uk', 'uk'],
+  );
+});
+
+test('changeLanguage works with inline dictionaries and rejects unsupported languages', async () => {
+  const store = createI18nStore(options);
+  await store.changeLanguage('uk');
+  assert.equal(store.createTypoGetter(messages)('buttons.save'), 'Зберегти');
+  await assert.rejects(store.changeLanguage('fr'), /Unsupported/);
+});
