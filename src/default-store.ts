@@ -44,6 +44,9 @@ export function createDefaultI18nStore() {
     getCurrentLang: () => getStore().getCurrentLang(),
     getServerLanguage: () => getStore().getServerLanguage(),
     setCurrentLang: language => getStore().setCurrentLang(language),
+    async changeLanguage(language) {
+      await getStore().changeLanguage(language);
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {

@@ -27,10 +27,13 @@ class I18nCollectPlugin {
         { name: PLUGIN_NAME, stage: Compilation.PROCESS_ASSETS_STAGE_ADDITIONS },
         async () => {
           const root = resolveRoot(compiler.context, this.options.root);
-          const { files, perLanguage } = await collectDictionaries(root, this.options, dir => {
-            compilation.contextDependencies.add(dir);
-          });
-          for (const file of files) compilation.fileDependencies.add(file);
+          const { files, perLanguage } = await collectDictionaries(root, this.options);
+          for (const file of files) {
+            compilation.fileDependencies.add(file);
+            // Webpack watches directories recursively: the whole root would include its dependencies and .git.
+            // A new feature elsewhere is collected once its JSON is imported.
+            compilation.contextDependencies.add(path.dirname(file));
+          }
           for (const [language, dictionary] of perLanguage) {
             compilation.emitAsset(
               path.posix.join(outputDir, `${language}.json`),

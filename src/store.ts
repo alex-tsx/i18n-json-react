@@ -30,6 +30,7 @@ export function createI18nStore<const L extends string>(options: I18nOptions<L>)
   const onError = options.onError ?? console.error;
   let currentLanguage: L | undefined;
   let revision = 0;
+  let languageChoice = 0;
 
   for (const language of languages) {
     const dictionary = options.dictionaries?.[language];
@@ -76,6 +77,23 @@ export function createI18nStore<const L extends string>(options: I18nOptions<L>)
     return [...new Set([options.fallbackLanguage, language])].map(lang => getResource(lang, retry));
   };
 
+  const setCurrentLang = (language: L) => {
+    assertSupported(language);
+    languageChoice += 1;
+    const previous = getCurrentLang();
+    try {
+      getStorage()?.setItem(options.storageKey ?? 'i18n-language', language);
+    } catch (error) {
+      onError(error);
+    }
+    if (previous === language) return;
+    currentLanguage = language;
+    emit();
+  };
+  const loadLanguage = async (language: L = getCurrentLang(), loadOptions: LoadOptions = {}) => {
+    await Promise.all(requiredResources(language, loadOptions.retry).map(resource => resource?.promise));
+  };
+
   function getTypoAsObject<const D extends DictionaryInput>(
     info: D,
     language?: L,
@@ -98,17 +116,18 @@ export function createI18nStore<const L extends string>(options: I18nOptions<L>)
     getCurrentLang,
     /** A stable SSR snapshot; match initialLanguage between server and client for hydration. */
     getServerLanguage: () => options.initialLanguage ?? options.fallbackLanguage,
-    setCurrentLang(language: L) {
+    /** Switches at once. Extracted translations that are not loaded yet suspend their components. */
+    setCurrentLang,
+    /**
+     * Loads the language, then switches to it, so mounted components keep their texts meanwhile.
+     * The last choice wins. If loading fails, rejects and keeps the language; the next call retries.
+     */
+    async changeLanguage(language: L) {
       assertSupported(language);
-      const previous = getCurrentLang();
-      try {
-        getStorage()?.setItem(options.storageKey ?? 'i18n-language', language);
-      } catch (error) {
-        onError(error);
-      }
-      if (previous === language) return;
-      currentLanguage = language;
-      emit();
+      const choice = ++languageChoice;
+      // Inline dictionaries have nothing to load.
+      if (options.loadDictionary) await loadLanguage(language, { retry: true });
+      if (choice === languageChoice) setCurrentLang(language);
     },
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -119,9 +138,7 @@ export function createI18nStore<const L extends string>(options: I18nOptions<L>)
     getSnapshot: () => revision,
     getServerSnapshot: () => 0,
     /** Loads the selected language and fallback concurrently, deduplicating each request. */
-    async loadLanguage(language: L = getCurrentLang(), loadOptions: LoadOptions = {}) {
-      await Promise.all(requiredResources(language, loadOptions.retry).map(resource => resource?.promise));
-    },
+    loadLanguage,
     /** Throws a cached promise/error for React Suspense and error boundaries. */
     readLanguage(language: L = getCurrentLang()) {
       for (const resource of requiredResources(language)) resource?.read();

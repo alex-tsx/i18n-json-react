@@ -179,6 +179,7 @@ i18n.interpolateTypo('Hello, ${name}', { name: 'Alex' });
 ```ts
 i18n.getCurrentLang();
 i18n.setCurrentLang('pt-BR'); // Persists the choice and updates subscribed React roots.
+await i18n.changeLanguage('pt-BR'); // The same, once the language's extracted file is loaded.
 const language = i18n.useI18nLanguage(); // Inside a component.
 const unsubscribe = i18n.subscribe(() => console.log(i18n.getCurrentLang()));
 unsubscribe();
@@ -290,7 +291,7 @@ new I18nCollectPlugin({
 });
 ```
 
-It collects all matching files under those directories, including files that are not imported. `exclude` globs are relative to `root`. IDs use real file paths relative to `root`, so linked packages work too. The collector tracks files and directories for watch rebuilds.
+It collects all matching files under those directories, including files that are not imported. `exclude` globs are relative to `root`. IDs use real file paths relative to `root`, so linked packages work too. In watch mode the collector tracks the files and their directories; a feature file added to another directory is collected once it is imported.
 
 Both helpers accept `root`, an absolute path or a path relative to Webpack's context. Set the same root on both. `outputDir` is a relative emitted asset path, defaulting to `i18n`. The plugin and runtime emit/load the exact language identifiers from your JSON. JSON must contain objects of string messages; invalid input fails the build.
 
@@ -325,12 +326,14 @@ Extracted translation hooks also suspend automatically, so `LoaderForI18N` is op
 A small internal resource caches each language's promise, result, or error. It loads the fallback and selected language concurrently, deduplicates requests across roots, and never refetches successful files automatically. A failed file throws to the error boundary; it does not silently mark a failed request as loaded.
 
 ```ts
+await I18N.changeLanguage('pt-BR'); // Load the language, then switch to it.
 await I18N.loadLanguage('pt-BR'); // Preload selected language and fallback without changing the language.
-I18N.setCurrentLang('pt-BR');
 
 // After a failure: retry the request, then reset your error boundary.
 await I18N.loadLanguage('pt-BR', { retry: true });
 ```
+
+Prefer `changeLanguage` in language switchers. `setCurrentLang` switches at once, so components whose file is not loaded yet suspend, and the nearest Suspense fallback replaces them. `changeLanguage` keeps the current texts on screen until the new ones are loaded. The last choice wins, including a later `setCurrentLang`. If loading fails, the promise rejects and the language and the saved choice stay as they were; calling it again retries.
 
 Serve matching JavaScript and dictionary assets together, with an appropriate HTTP cache policy. Use a fresh instance, reconfigure the default instance, or reload the page to load a new version of a successfully cached dictionary.
 
